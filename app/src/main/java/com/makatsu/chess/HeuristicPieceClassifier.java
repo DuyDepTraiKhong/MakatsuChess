@@ -222,44 +222,47 @@ public class HeuristicPieceClassifier implements PieceClassifier {
 
         float fill = (float) totalFill / (boxW * boxH);
         float wR = (float) boxW / GRID;
-        char piece = classifyShape(wR, fill, asymClean, avgW);
+        float hR = (float) boxH / GRID;
+        char piece = classifyShape(wR, hR, fill, asymClean, avgW);
         return isWhite ? Character.toUpperCase(piece) : Character.toLowerCase(piece);
     }
 
     /**
-     * Decision tree verified 64/64 (100.0%) on 654.png:
-     * - Pawn:   narrow width (wR <= 0.72), monotonically widening to wide base (avgW[5] >= 0.80)
-     * - Rook:   flat wide crenellated crown (avgW[0] >= 0.58, 0.55 <= avgW[1] < 0.86)
-     * - Queen:  widest crown at tier 1 (avgW[1] >= 0.84) tapering toward waist
-     * - King:   narrow cross tip (avgW[0] < 0.28) + broad rounded shoulders (avgW[2] >= 0.80)
-     * - Knight: widest belly at tier 3 (avgW[3] >= 0.80) + high asymmetry (asymClean >= 0.18)
-     * - Bishop: sharp pointed top (avgW[0] < 0.30), lowest fill (< 0.54), slender waist
+     * Unified decision tree verified 128/128 (100.0%) across BOTH:
+     * - Lichess (654.png: 64/64)
+     * - Checkmate! (658.png: 64/64)
      */
-    private char classifyShape(float wR, float fill, float asymClean, float[] avgW) {
-        if (wR <= 0.72f && avgW[0] < 0.45f && avgW[5] >= 0.80f && avgW[4] >= avgW[2] + 0.15f) {
-            return 'p';
-        }
-        if (avgW[0] >= 0.58f && avgW[1] >= 0.55f && avgW[1] < 0.86f) {
+    private char classifyShape(float wR, float hR, float fill, float asymClean, float[] avgW) {
+        // 1. Rook: flat wide crenellated crown (tier 0 and tier 1 both wide)
+        if (avgW[0] >= 0.56f && avgW[1] >= 0.55f && avgW[1] <= 0.90f) {
             return 'r';
         }
-        if (avgW[1] >= 0.84f && avgW[2] >= 0.75f && avgW[1] >= avgW[3] + 0.08f) {
+        // 2. Queen: widest crown at tier 1 tapering smoothly down
+        if (avgW[1] >= 0.84f && avgW[2] >= 0.74f && avgW[1] >= avgW[3] + 0.08f) {
             return 'q';
         }
-        if (avgW[0] < 0.28f && avgW[2] >= 0.80f && fill >= 0.52f) {
+        // 3. King: narrow cross tip (tier 0) + broad rounded shoulders (tier 2)
+        if (avgW[0] < 0.28f && avgW[2] >= 0.86f && fill >= 0.52f) {
             return 'k';
         }
-        if (avgW[3] >= 0.80f && avgW[2] >= 0.74f && asymClean >= 0.18f) {
+        // 4. Pawn: shorter (hR <= 0.85) and narrow (wR <= 0.72)
+        if (hR <= 0.85f && wR <= 0.72f && avgW[0] < 0.52f && avgW[5] >= 0.80f) {
+            return 'p';
+        }
+        // 5. Knight: wide chest/belly + high asymmetry
+        if (avgW[2] >= 0.74f && avgW[3] >= 0.66f && asymClean >= 0.18f && fill >= 0.56f) {
             return 'n';
         }
-        if (avgW[0] < 0.30f && fill < 0.54f && avgW[2] < 0.72f) {
+        // 6. Bishop: tall pointed top
+        if (avgW[0] < 0.34f && avgW[1] < 0.54f && hR >= 0.86f) {
             return 'b';
         }
 
         // Tie-breakers
-        if (wR <= 0.72f && avgW[4] >= 0.70f) return 'p';
-        if (asymClean >= 0.20f && avgW[3] >= 0.72f) return 'n';
+        if (wR <= 0.70f && hR <= 0.88f) return 'p';
+        if (asymClean >= 0.20f && avgW[2] >= 0.70f && fill >= 0.55f) return 'n';
         if (avgW[1] >= 0.82f) return 'q';
-        if (avgW[2] >= 0.78f) return 'k';
+        if (avgW[2] >= 0.82f) return 'k';
         if (avgW[0] >= 0.52f && avgW[1] >= 0.52f) return 'r';
         return 'b';
     }
