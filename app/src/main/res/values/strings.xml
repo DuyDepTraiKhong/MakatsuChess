@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Chess Makatsu</string>
+    <string name="channel_name">Chess Makatsu Capture</string>
+    <string name="notif_title">Chess Makatsu đang chạy</string>
+    <string name="notif_text">Đang nhận diện bàn cờ &amp; phân tích với Stockfish 19</string>
+</resources>

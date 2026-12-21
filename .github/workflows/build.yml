@@ -1,0 +1,68 @@
+name: Build Chess Makatsu APK
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Download Stockfish 19 (ARM64) into jniLibs
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT_DIR="app/src/main/jniLibs/arm64-v8a"
+          TMP_DIR="$(mktemp -d)"
+          mkdir -p "$OUT_DIR"
+
+          URL="https://github.com/official-stockfish/Stockfish/releases/download/sf_19/stockfish-android-arm64-universal.tar.gz"
+          echo "Downloading Stockfish 19 from: $URL"
+          curl -fSL --retry 3 --retry-delay 3 -o "$TMP_DIR/stockfish.tar.gz" "$URL"
+
+          echo "Extracting archive..."
+          tar -xzf "$TMP_DIR/stockfish.tar.gz" -C "$TMP_DIR"
+
+          # Pick the largest regular file (the compiled Stockfish 19 binary with embedded NNUE SFNNv16)
+          SF_BIN="$(find "$TMP_DIR" -type f ! -name "*.tar.gz" -printf '%s %p\n' | sort -nr | head -n 1 | cut -d' ' -f2-)"
+          if [ -z "$SF_BIN" ] || [ ! -f "$SF_BIN" ]; then
+            echo "ERROR: Could not locate Stockfish binary inside archive!" >&2
+            exit 1
+          fi
+
+          echo "Selected binary: $SF_BIN"
+          ls -lh "$SF_BIN"
+          cp "$SF_BIN" "$OUT_DIR/libstockfish.so"
+          chmod 755 "$OUT_DIR/libstockfish.so"
+          file "$OUT_DIR/libstockfish.so" || true
+          ls -lh "$OUT_DIR/libstockfish.so"
+          rm -rf "$TMP_DIR"
+
+      - name: Build Debug APK
+        run: gradle --no-daemon assembleDebug
+
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChessMakatsu-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
